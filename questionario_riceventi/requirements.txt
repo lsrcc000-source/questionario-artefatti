@@ -1,2 +1,5 @@
-streamlit>=1.40,<2
+streamlit>=1.45,<2
 supabase>=2.20,<3
+pandas>=2.2,<4
+plotly>=5.24,<7
+tzdata>=2024.1
