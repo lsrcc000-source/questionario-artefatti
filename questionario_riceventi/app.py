@@ -182,7 +182,6 @@ def questionario():
             tenta_invio(tipo)
         return
     st.button('← Torna alla scelta', on_click=home)
-    st.caption('Tutte le risposte sono obbligatorie, salvo la spiegazione quando rispondi No. Non inserire dati personali.')
     prefix = st.session_state['submission_id'] + '_'
     with st.form('questionario_'+prefix):
         dati = form_riceventi(prefix) if tipo == 'Riceventi' else form_produttori(prefix)
