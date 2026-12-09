@@ -9,14 +9,14 @@ import plotly.graph_objects as go
 import streamlit as st
 from supabase import create_client
 
-ARTEFATTI = ['A', 'B', 'C']
-TABELLE = {'Riceventi': 'risposte_riceventi', 'Produttori': 'risposte_produttori'}
+PRODOTTI = {'UTENTI': ['A', 'A1', 'B', 'C'], 'COMUNICATORI': ['A', 'B', 'C']}
+TABELLE = {'UTENTI': 'risposte_utenti', 'COMUNICATORI': 'risposte_comunicatori'}
 ACCORDO = ['Per niente d’accordo', 'Poco d’accordo', 'Né d’accordo né in disaccordo',
-           'Abbastanza d’accordo', 'Completamente d’accordo']
+           'Abbastanza d’accordo', 'Molto d’accordo']
 DIFFICOLTA = ['Per niente difficile', 'Poco difficile', 'Moderatamente difficile',
               'Abbastanza difficile', 'Molto difficile']
 INFLUENZA = ['Per niente', 'Poco', 'Moderatamente', 'Abbastanza', 'Molto']
-RICEVENTI = {
+UTENTI = {
     'q1': 'Il messaggio è chiaramente riconoscibile.',
     'q2': 'Il ruolo di chi parla emerge chiaramente.',
     'q3': 'Il formato scelto è adatto a comunicare il messaggio.',
@@ -34,11 +34,14 @@ ASPETTI = {
 }
 DIFF = {f'd_{k}': v for k, v in ASPETTI.items()}
 INFL = {f'i_{k}': v for k, v in ASPETTI.items() if k not in ('ruolo', 'gruppo')}
-COMUNI = ['id', 'created_at', 'submission_id', 'artefatto']
+COMUNI = ['id', 'created_at', 'submission_id', 'prodotto']
 COLONNE = {
-    'Riceventi': COMUNI + ['q1', 'q2', 'ruolo_percepito', 'q3', 'q4', 'q5', 'omissione', 'omissione_testo'],
-    'Produttori': COMUNI + list(DIFF) + list(INFL) + ['omissione', 'omissione_testo'],
+    'UTENTI': COMUNI + ['q1', 'q2', 'q3', 'q4', 'q4a', 'q4b', 'q5', 'omissione', 'omissione_testo', 'consegna_percepita'],
+    'COMUNICATORI': COMUNI + list(DIFF) + list(INFL) + ['omissione', 'omissione_testo', 'scelte_individuali'],
 }
+CONSEGNA = '7. Secondo te, quale compito era stato assegnato al gruppo che ha realizzato il prodotto?'
+SCELTE = '4. Se avessi lavorato individualmente, avrei fatto le stesse scelte del gruppo.'
+TESTI_APERTI = ('q4a', 'q4b', 'consegna_percepita', 'omissione_testo')
 COLORI_ACCORDO = ['#AD454A', '#E4A5A1', '#BFC5CB', '#91C6B3', '#247B65']
 COLORI_DIFFICOLTA = ['#D6EAF8', '#A9CCE3', '#5499C7', '#2874A6', '#154360']
 COLORI_INFLUENZA = ['#E8E2F3', '#C9B8E5', '#A48ACB', '#7956A8', '#51327B']
@@ -66,16 +69,18 @@ def pulsanti_percorso(callback, attivo=None, prefisso=''):
     for col, tipo in zip(cols, TABELLE):
         col.button(tipo, key=f'{prefisso}_{tipo}', type='primary' if tipo == attivo else 'secondary',
                    use_container_width=True, on_click=callback, args=(tipo,))
+        if prefisso == 'partecipante':
+            col.caption('Chi legge il contenuto' if tipo == 'UTENTI' else 'Chi ha prodotto il contenuto')
 
 
 def legenda(labels, na=False):
     testo = ' · '.join(f'{i} = {v}' for i, v in enumerate(labels, 1))
-    st.caption(testo + (' · N/A = Non applicabile' if na else ''))
+    st.caption(testo + (' · Non applicabile = fuori scala' if na else ''))
 
 
 def scala(testo, key, na=False):
     return st.radio(testo, [1, 2, 3, 4, 5, 0] if na else [1, 2, 3, 4, 5],
-                    format_func=lambda x: 'N/A' if x == 0 else str(x),
+                    format_func=lambda x: 'Non applicabile' if x == 0 else str(x),
                     horizontal=True, index=None, key=key)
 
 
@@ -86,34 +91,36 @@ def domanda_omissione(testo, dettaglio, prefix):
     return (None if scelta is None else scelta == 'Sì'), nota.strip()
 
 
-def form_riceventi(prefix):
-    st.write('Valuta l’artefatto che stai osservando.')
-    artefatto = st.radio("Sto guardando l'artefatto:", ARTEFATTI, index=None,
-                         horizontal=True, key=prefix+'artefatto')
+def form_utenti(prefix):
+    st.write('Valuta il prodotto che stai osservando.')
+    prodotto = st.radio("Sto guardando il prodotto:", PRODOTTI['UTENTI'], index=None,
+                         horizontal=True, key=prefix+'prodotto')
     st.divider()
     st.markdown('**Indica il tuo grado di accordo con le seguenti affermazioni.**')
     legenda(ACCORDO)
-    dati = {'artefatto': artefatto}
-    for i, (k, testo) in enumerate(RICEVENTI.items(), 1):
+    dati = {'prodotto': prodotto}
+    for i, (k, testo) in enumerate(UTENTI.items(), 1):
         dati[k] = scala(f'{i}. {testo}', prefix+k)
-        if k == 'q2':
-            dati['ruolo_percepito'] = st.text_input('2a. Qual è il ruolo di chi parla?',
-                max_chars=500, key=prefix+'ruolo', help='Se non riesci a riconoscerlo, scrivi «Non identificabile».').strip()
+        if k == 'q4':
+            dati['q4a'] = st.text_area('4.a Quali elementi sono risultati più efficaci?', max_chars=2000, key=prefix+'q4a').strip()
+            dati['q4b'] = st.text_area('4.b Quali elementi sono risultati meno efficaci?', max_chars=2000, key=prefix+'q4b').strip()
     st.divider()
     dati['omissione'], dati['omissione_testo'] = domanda_omissione(
-        '6. È stato lasciato fuori qualche aspetto?', '6a. Se sì, quale?', prefix)
+        '6. Nel prodotto presentato, è stato lasciato fuori qualche aspetto?', '6.a Se sì, quale? Perché?', prefix)
+    st.divider()
+    dati['consegna_percepita'] = st.text_area(CONSEGNA, max_chars=2000, key=prefix+'consegna', help='Descrivi con parole tue quale pensi fosse la consegna iniziale. Se non riesci a individuarla, scrivilo.').strip()
     return dati
 
 
-def form_produttori(prefix):
-    st.write('Rifletti sul processo di realizzazione dell’artefatto del tuo gruppo.')
-    dati = {'artefatto': st.radio("Ho prodotto l'artefatto:", ARTEFATTI, index=None,
-                                  horizontal=True, key=prefix+'artefatto')}
+def form_comunicatori(prefix):
+    st.write('Rifletti sul processo di realizzazione del prodotto del tuo gruppo.')
+    dati = {'prodotto': st.radio("Il mio gruppo ha realizzato il prodotto:", PRODOTTI['COMUNICATORI'], index=None,
+                                  horizontal=True, key=prefix+'prodotto')}
     st.divider()
     st.subheader('1. Quanto è stato difficile affrontare ciascuno di questi aspetti?')
-    legenda(DIFFICOLTA, na=True)
+    legenda(DIFFICOLTA)
     for k, testo in DIFF.items():
-        dati[k] = scala(testo, prefix+k, na=True)
+        dati[k] = scala(testo, prefix+k)
     st.divider()
     st.subheader('2. Quanto il ruolo assegnato al tuo gruppo ti ha condizionato nelle varie scelte?')
     legenda(INFLUENZA)
@@ -121,24 +128,31 @@ def form_produttori(prefix):
         dati[k] = scala(testo, prefix+k)
     st.divider()
     dati['omissione'], dati['omissione_testo'] = domanda_omissione(
-        '3. Hai lasciato fuori qualcosa?', '3a. Se sì, che cosa?', prefix)
+        '3. Nel costruire il prodotto, è stato lasciato fuori qualche aspetto?', '3.a Se sì, quale? Perché?', prefix)
+    st.divider()
+    legenda(ACCORDO, na=True)
+    dati['scelte_individuali'] = scala(SCELTE, prefix+'scelte_individuali', na=True)
     return dati
 
 
 def valida(tipo, dati):
-    if dati.get('artefatto') not in ARTEFATTI:
-        return 'Seleziona l’artefatto A, B o C.'
-    campi = RICEVENTI if tipo == 'Riceventi' else {**DIFF, **INFL}
+    if dati.get('prodotto') not in PRODOTTI[tipo]:
+        return 'Seleziona un prodotto: ' + ', '.join(PRODOTTI[tipo]) + '.'
+    campi = UTENTI if tipo == 'UTENTI' else {**DIFF, **INFL}
     for k, testo in campi.items():
-        opzioni = range(0, 6) if k in DIFF else range(1, 6)
+        opzioni = range(1, 6)
         if type(dati.get(k)) is not int or dati[k] not in opzioni:
             return f'Completa la risposta: {testo}'
-    if tipo == 'Riceventi' and not dati.get('ruolo_percepito', '').strip():
-        return 'Indica il ruolo di chi parla (oppure scrivi «Non identificabile»).'
+    if tipo == 'UTENTI':
+        for k, label in [('q4a', '4.a'), ('q4b', '4.b'), ('consegna_percepita', '7')]:
+            if not dati.get(k, '').strip():
+                return f'Completa la risposta aperta {label}. Se non sai rispondere, puoi indicarlo.'
+    elif type(dati.get('scelte_individuali')) is not int or dati['scelte_individuali'] not in range(6):
+        return 'Completa la domanda 4 sulle scelte individuali.'
     if type(dati.get('omissione')) is not bool:
         return 'Rispondi Sì o No alla domanda sugli aspetti lasciati fuori.'
     if dati['omissione'] and not dati.get('omissione_testo', '').strip():
-        return 'Specifica che cosa è stato lasciato fuori.'
+        return 'Specifica quale aspetto è stato lasciato fuori e perché.'
     return None
 
 
@@ -169,7 +183,6 @@ def questionario():
     if not tipo:
         st.write('Seleziona il tuo ruolo nell’attività.')
         pulsanti_percorso(scegli, prefisso='partecipante')
-        st.caption('Riceventi: valutazione dell’artefatto osservato. Produttori: valutazione del processo di produzione.')
         return
     st.subheader(tipo)
     if st.session_state.get('inviato'):
@@ -182,9 +195,10 @@ def questionario():
             tenta_invio(tipo)
         return
     st.button('← Torna alla scelta', on_click=home)
+    st.caption('Tutte le risposte sono obbligatorie, salvo la spiegazione quando rispondi No. Non inserire dati personali.')
     prefix = st.session_state['submission_id'] + '_'
     with st.form('questionario_'+prefix):
-        dati = form_riceventi(prefix) if tipo == 'Riceventi' else form_produttori(prefix)
+        dati = form_utenti(prefix) if tipo == 'UTENTI' else form_comunicatori(prefix)
         invia = st.form_submit_button('Invia risposte', type='primary', use_container_width=True)
     if invia:
         errore = valida(tipo, dati)
@@ -227,19 +241,19 @@ def distribuzione(valori, na=False):
     return n, counts, p, non_app
 
 
-def righe_distribuzione(df, domande, artefatti, na=False):
+def righe_distribuzione(df, domande, prodotti, na=False):
     righe = []
     for k, domanda in domande.items():
-        for a in artefatti:
-            n, counts, p, non_app = distribuzione(df.loc[df['artefatto'].eq(a), k], na)
-            righe.append({'domanda': domanda, 'artefatto': a, 'n': n, 'counts': counts,
+        for a in prodotti:
+            n, counts, p, non_app = distribuzione(df.loc[df['prodotto'].eq(a), k], na)
+            righe.append({'domanda': domanda, 'prodotto': a, 'n': n, 'counts': counts,
                           'p': p, 'na': non_app})
     return righe
 
 
 def grafico(righe, labels, colori, divergente=False, na=False):
     fig = go.Figure()
-    names = [f"{r['domanda']} · {r['artefatto']} (n={r['n']}" +
+    names = [f"{r['domanda']} · {r['prodotto']} (n={r['n']}" +
              (f", N/A={r['na']}" if na else '') + ')' for r in righe]
     for i, (nome, colore) in enumerate(zip(labels, colori)):
         basi, larghezze, testi, hover = [], [], [], []
@@ -271,7 +285,7 @@ def grafico(righe, labels, colori, divergente=False, na=False):
 def tabella_distribuzioni(righe, na=False, accordo=False):
     out = []
     for r in righe:
-        item = {'Aspetto': r['domanda'], 'Artefatto': r['artefatto'], 'N valido': r['n']}
+        item = {'Aspetto': r['domanda'], 'Prodotto': r['prodotto'], 'N valido': r['n']}
         for i, (c,p) in enumerate(zip(r['counts'],r['p']), 1):
             item[str(i)] = f'{c} ({p:.1f}%)' if r['n'] else '—'
         if na:
@@ -285,7 +299,7 @@ def tabella_distribuzioni(righe, na=False, accordo=False):
 def csv_bytes(df):
     # Evita l'interpretazione di testo libero come formula quando si apre in Excel.
     safe = df.copy()
-    for c in ('ruolo_percepito', 'omissione_testo'):
+    for c in TESTI_APERTI:
         if c in safe:
             safe[c] = safe[c].map(lambda v: "'"+v if isinstance(v,str) and v.lstrip().startswith(('=', '+', '-', '@')) else v)
     return safe.to_csv(index=False).encode('utf-8-sig')
@@ -323,55 +337,67 @@ def logout():
         st.session_state.pop(k, None)
 
 
-def mostra_omissioni(df, artefatti):
-    st.subheader('Aspetti lasciati fuori')
+def mostra_omissioni(df, prodotti):
+    st.subheader('Aspetti lasciati fuori e motivazioni')
     righe = []
-    for a in artefatti:
-        gruppo = df.loc[df['artefatto'].eq(a), 'omissione']
+    for a in prodotti:
+        gruppo = df.loc[df['prodotto'].eq(a), 'omissione']
         si, no = int(gruppo.eq(True).sum()), int(gruppo.eq(False).sum())
         n = si+no
-        righe.append({'Artefatto': a, 'N': n, 'Sì': si, 'No': no,
+        righe.append({'Prodotto': a, 'N': n, 'Sì': si, 'No': no,
                       'Sì (%)': f'{100*si/n:.1f}%' if n else '—'})
     st.dataframe(pd.DataFrame(righe), hide_index=True, use_container_width=True)
-    note = df.loc[df['omissione'].eq(True), ['id','artefatto','omissione_testo']]
-    st.caption('Risposte aperte (solo chi ha risposto Sì)')
+    note = df.loc[df['omissione'].eq(True), ['id','prodotto','omissione_testo']]
+    st.caption('Quale aspetto? Perché? (solo chi ha risposto Sì)')
     st.dataframe(note, hide_index=True, use_container_width=True)
 
 
-def dashboard_riceventi(df, artefatti):
+def mostra_testi(df, titolo, campo):
+    st.subheader(titolo)
+    st.dataframe(df[['id', 'prodotto', campo]].rename(columns={'id':'ID', 'prodotto':'Prodotto', campo:'Risposta'}), hide_index=True, use_container_width=True)
+
+
+def dashboard_utenti(df, prodotti):
     st.caption('Barre divergenti: livelli 1–2 a sinistra, 3 centrato, 4–5 a destra. n = risposte valide.')
-    for i, (k, domanda) in enumerate(RICEVENTI.items(), 1):
+    for i, (k, domanda) in enumerate(UTENTI.items(), 1):
         st.subheader(f'{i}. {domanda}')
-        righe = righe_distribuzione(df, {k: ''}, artefatti)
+        righe = righe_distribuzione(df, {k: ''}, prodotti)
         # Etichette compatte: il testo completo è già nel titolo.
         for r in righe:
-            r['domanda'] = 'Artefatto'
+            r['domanda'] = 'Prodotto'
         st.plotly_chart(grafico(righe, ACCORDO, COLORI_ACCORDO, divergente=True),
-                        key='ricev_'+k, use_container_width=True)
+                        key='utenti_'+k, use_container_width=True)
         with st.expander('Frequenze e percentuali'):
             st.dataframe(tabella_distribuzioni(righe, accordo=True).drop(columns='Aspetto'),
                          hide_index=True, use_container_width=True)
-        if k == 'q2':
-            st.caption('Ruolo percepito – risposte aperte')
-            st.dataframe(df[['id','artefatto','ruolo_percepito']], hide_index=True, use_container_width=True)
-    mostra_omissioni(df, artefatti)
+        if k == 'q4':
+            mostra_testi(df, '4.a Quali elementi sono risultati più efficaci?', 'q4a')
+            mostra_testi(df, '4.b Quali elementi sono risultati meno efficaci?', 'q4b')
+    mostra_omissioni(df, prodotti)
+    mostra_testi(df, CONSEGNA, 'consegna_percepita')
 
 
-def dashboard_produttori(df, artefatti):
-    for titolo, domande, labels, colori, na in [
-        ('1. Difficoltà del processo', DIFF, DIFFICOLTA, COLORI_DIFFICOLTA, True),
+def dashboard_comunicatori(df, prodotti):
+    for indice, (titolo, domande, labels, colori, na) in enumerate([
+        ('1. Difficoltà del processo', DIFF, DIFFICOLTA, COLORI_DIFFICOLTA, False),
         ('2. Influenza del ruolo assegnato', INFL, INFLUENZA, COLORI_INFLUENZA, False),
-    ]:
+    ]):
         st.subheader(titolo)
         if na:
             st.caption('N/A esclusi dal denominatore delle percentuali e conteggiati separatamente. Una riga senza risposte valide resta vuota.')
         else:
-            st.caption('Distribuzioni percentuali dal livello 1 (per niente) al 5 (molto).')
-        righe = righe_distribuzione(df, domande, artefatti, na=na)
-        st.plotly_chart(grafico(righe, labels, colori, na=na), key='prod_'+str(na), use_container_width=True)
+            st.caption(f'Distribuzioni percentuali: 1 = {labels[0]} · 5 = {labels[-1]}.')
+        righe = righe_distribuzione(df, domande, prodotti, na=na)
+        st.plotly_chart(grafico(righe, labels, colori, na=na), key='com_'+str(indice), use_container_width=True)
         with st.expander('Frequenze e percentuali'):
             st.dataframe(tabella_distribuzioni(righe, na=na), hide_index=True, use_container_width=True)
-    mostra_omissioni(df, artefatti)
+    mostra_omissioni(df, prodotti)
+    st.subheader(SCELTE)
+    st.caption('Non applicabile (N/A) è conteggiato separatamente ed escluso dal denominatore delle percentuali 1–5.')
+    righe = righe_distribuzione(df, {'scelte_individuali':'Prodotto'}, prodotti, na=True)
+    st.plotly_chart(grafico(righe, ACCORDO, COLORI_ACCORDO, divergente=True, na=True), key='com_scelte', use_container_width=True)
+    with st.expander('Frequenze e percentuali'):
+        st.dataframe(tabella_distribuzioni(righe, na=True, accordo=True).drop(columns='Aspetto'), hide_index=True, use_container_width=True)
 
 
 def ricercatore():
@@ -379,11 +405,12 @@ def ricercatore():
     if not accesso_ricercatore():
         return
     st.sidebar.button('Esci dalla dashboard', on_click=logout)
-    tipo = st.session_state.get('vista_admin', 'Riceventi')
+    tipo = st.session_state.get('vista_admin', 'UTENTI')
     pulsanti_percorso(vista_admin, attivo=tipo, prefisso='admin')
     st.subheader(f'Risultati live · {tipo}')
     live = st.sidebar.toggle('Aggiornamento automatico (5 secondi)', value=True)
-    artefatti = st.sidebar.multiselect('Artefatti da confrontare', ARTEFATTI, default=ARTEFATTI, key='filtro_'+tipo)
+    opzioni = PRODOTTI[tipo]
+    prodotti = st.sidebar.multiselect('Prodotti da confrontare', opzioni, default=opzioni, key='filtro_v2_'+tipo)
 
     @st.fragment(run_every='5s' if live else None)
     def risultati():
@@ -396,23 +423,27 @@ def ricercatore():
             st.error('Lettura Supabase non riuscita. Controlla Secrets, tabelle e permessi; riprova.')
             return
         st.caption('Ultima lettura: '+datetime.now(ZoneInfo('Europe/Rome')).strftime('%d/%m/%Y %H:%M:%S'))
-        cols = st.columns(4)
-        cols[0].metric('Risposte totali', len(df))
-        for col, a in zip(cols[1:], ARTEFATTI):
-            col.metric(f'Artefatto {a}', int(df['artefatto'].eq(a).sum()))
+        valide = df.loc[df['prodotto'].isin(opzioni)]
+        escluse = len(df) - len(valide)
+        cols = st.columns(1 + len(opzioni))
+        cols[0].metric('Risposte totali', len(valide))
+        if escluse:
+            st.caption(f'{escluse} risposte storiche con prodotto non più ammesso: escluse da conteggi e grafici, conservate nel CSV completo.')
+        for col, a in zip(cols[1:], opzioni):
+            col.metric(f'Prodotto {a}', int(df['prodotto'].eq(a).sum()))
         st.download_button('Scarica tutte le risposte '+tipo.lower()+' (CSV)', csv_bytes(df),
                            file_name=f'{TABELLE[tipo]}.csv', mime='text/csv', on_click='ignore', key='csv_'+tipo)
-        selezione = df.loc[df['artefatto'].isin(artefatti)]
-        if not artefatti:
-            st.info('Seleziona almeno un artefatto.')
+        selezione = valide.loc[valide['prodotto'].isin(prodotti)]
+        if not prodotti:
+            st.info('Seleziona almeno un prodotto.')
         elif selezione.empty:
-            st.info('Non sono ancora arrivate risposte per gli artefatti selezionati.')
+            st.info('Non sono ancora arrivate risposte per i prodotti selezionati.')
         else:
-            if tipo == 'Riceventi':
-                dashboard_riceventi(selezione, artefatti)
+            if tipo == 'UTENTI':
+                dashboard_utenti(selezione, prodotti)
             else:
-                dashboard_produttori(selezione, artefatti)
-        with st.expander('Ultime 20 risposte (artefatti selezionati)'):
+                dashboard_comunicatori(selezione, prodotti)
+        with st.expander('Ultime 20 risposte (prodotti selezionati)'):
             st.dataframe(selezione.tail(20).iloc[::-1], hide_index=True, use_container_width=True)
     risultati()
 
