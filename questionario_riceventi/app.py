@@ -75,7 +75,7 @@ def pulsanti_percorso(callback, attivo=None, prefisso=''):
 
 def legenda(labels, na=False):
     testo = ' · '.join(f'{i} = {v}' for i, v in enumerate(labels, 1))
-    st.caption(testo + (' · Non applicabile = fuori scala' if na else ''))
+    st.caption(testo + (' · Non applicabile = lavoro individuale' if na else ''))
 
 
 def scala(testo, key, na=False):
