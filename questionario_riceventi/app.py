@@ -87,7 +87,7 @@ def scala(testo, key, na=False):
 def domanda_omissione(testo, dettaglio, prefix):
     scelta = st.radio(testo, ['Sì', 'No'], index=None, horizontal=True, key=prefix+'om')
     nota = st.text_area(dettaglio, max_chars=2000, key=prefix+'om_testo', height=90,
-                        help='Compila soltanto se hai risposto Sì. Non inserire nomi o dati personali.')
+                        help='Compila soltanto se hai risposto Sì.')
     return (None if scelta is None else scelta == 'Sì'), nota.strip()
 
 
@@ -195,7 +195,6 @@ def questionario():
             tenta_invio(tipo)
         return
     st.button('← Torna alla scelta', on_click=home)
-    st.caption('Tutte le risposte sono obbligatorie, salvo la spiegazione quando rispondi No. Non inserire dati personali.')
     prefix = st.session_state['submission_id'] + '_'
     with st.form('questionario_'+prefix):
         dati = form_utenti(prefix) if tipo == 'UTENTI' else form_comunicatori(prefix)
