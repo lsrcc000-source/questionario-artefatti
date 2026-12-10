@@ -122,7 +122,7 @@ def form_comunicatori(prefix):
     for k, testo in DIFF.items():
         dati[k] = scala(testo, prefix+k)
     st.divider()
-    st.subheader('2. Quanto il ruolo assegnato al tuo gruppo ti ha condizionato nelle varie scelte?')
+    st.subheader('2. Quanto ritieni che il ruolo assegnato abbia condizionato il gruppo nelle varie scelte?')
     legenda(INFLUENZA)
     for k, testo in INFL.items():
         dati[k] = scala(testo, prefix+k)
